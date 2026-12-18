@@ -1,1473 +1,170 @@
-import pygame
-import random
-import os
-import sys
-from collections import deque
+import base64
+from pathlib import Path
+import streamlit as st
+import streamlit.components.v1 as components
 
-# ==========================================
-# 1. INITIALIZE PYGAME
-# ==========================================
+st.set_page_config(page_title="Food Bird", page_icon="🐦", layout="centered")
 
-pygame.init()
+ASSET_DIR = Path(__file__).parent / "assets"
 
-WIDTH = 800
-HEIGHT = 600
-FPS = 60
+def image_data(filename):
+    path = ASSET_DIR / filename
+    if not path.exists():
+        return ""
+    suffix = path.suffix.lower()
+    mime = "image/png" if suffix == ".png" else "image/jpeg"
+    return "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
-screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Food Bird - Pixel Adventure")
-
-clock = pygame.time.Clock()
-
-# ==========================================
-# 2. COLORS
-# ==========================================
-
-WHITE = (255, 255, 255)
-BLACK = (20, 30, 40)
-GOLD = (255, 215, 60)
-CYAN = (90, 220, 255)
-GREEN = (65, 180, 65)
-
-SKY_TOP = (65, 165, 235)
-SKY_BOTTOM = (175, 225, 250)
-
-# ==========================================
-# 3. FONTS
-# ==========================================
-
-font_name = pygame.font.match_font("dejavusans")
-
-if font_name is None:
-    font_name = pygame.font.match_font("arial")
-
-if font_name is None:
-    font_name = pygame.font.get_default_font()
-
-font = pygame.font.Font(font_name, 22)
-small_font = pygame.font.Font(font_name, 17)
-title_font = pygame.font.Font(font_name, 48)
-subtitle_font = pygame.font.Font(font_name, 20)
-heading_font = pygame.font.Font(font_name, 25)
-instruction_font = pygame.font.Font(font_name, 19)
-button_font = pygame.font.Font(font_name, 19)
-
-title_font.set_bold(True)
-heading_font.set_bold(True)
-button_font.set_bold(True)
-
-# ==========================================
-# 4. ASSET FOLDER
-# ==========================================
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ASSET_DIR = os.path.join(BASE_DIR, "assets")
-
-
-# ==========================================
-# 5. REMOVE WHITE BACKGROUND
-# ==========================================
-
-def remove_white_background(image):
-
-    width, height = image.get_size()
-
-    queue = deque()
-    visited = set()
-
-    for x in range(width):
-        queue.append((x, 0))
-        queue.append((x, height - 1))
-
-    for y in range(height):
-        queue.append((0, y))
-        queue.append((width - 1, y))
-
-    while queue:
-
-        x, y = queue.popleft()
-
-        if (x, y) in visited:
-            continue
-
-        visited.add((x, y))
-
-        color = image.get_at((x, y))
-
-        if color.r >= 240 and color.g >= 240 and color.b >= 240:
-
-            image.set_at((x, y), (255, 255, 255, 0))
-
-            neighbors = [
-                (x + 1, y),
-                (x - 1, y),
-                (x, y + 1),
-                (x, y - 1)
-            ]
-
-            for nx, ny in neighbors:
-
-                if (
-                    0 <= nx < width
-                    and 0 <= ny < height
-                    and (nx, ny) not in visited
-                ):
-                    queue.append((nx, ny))
-
-    return image
-
-
-# ==========================================
-# 6. LOAD SPRITES
-# ==========================================
-
-def load_sprite(filename, target_size, remove_white=False):
-
-    path = os.path.join(ASSET_DIR, filename)
-
-    if not os.path.exists(path):
-        raise FileNotFoundError(
-            f"Image not found: {path}"
-        )
-
-    image = pygame.image.load(path).convert_alpha()
-
-    if remove_white:
-        image = remove_white_background(image)
-
-    bounds = image.get_bounding_rect()
-
-    if bounds.width > 0 and bounds.height > 0:
-        image = image.subsurface(bounds).copy()
-
-    original_width, original_height = image.get_size()
-
-    max_width, max_height = target_size
-
-    scale = min(
-        max_width / original_width,
-        max_height / original_height
-    )
-
-    new_size = (
-        max(1, int(original_width * scale)),
-        max(1, int(original_height * scale))
-    )
-
-    image = pygame.transform.scale(image, new_size)
-
-    canvas = pygame.Surface(
-        target_size,
-        pygame.SRCALPHA
-    )
-
-    canvas.blit(
-        image,
-        (
-            (max_width - new_size[0]) // 2,
-            (max_height - new_size[1]) // 2
-        )
-    )
-
-    return canvas
-
-
-# ==========================================
-# 7. LOAD BIRD SPRITES
-# ==========================================
-
-bird_sprites = [
-
-    load_sprite(
-        "bird.jpeg",
-        (64, 64),
-        remove_white=True
-    ),
-
-    load_sprite(
-        "bird_2.png",
-        (64, 64)
-    )
-]
-
-
-# ==========================================
-# 8. LOAD FOOD SPRITES
-# ==========================================
-
-food_sprites = {
-
-    "apple": load_sprite("apple.png", (48, 48)),
-
-    "banana": load_sprite("banana.png", (48, 48)),
-
-    "grapes": load_sprite("grapes.png", (48, 48)),
-
-    "broccoli": load_sprite(
-        "broccoli.png" if os.path.exists(
-            os.path.join(ASSET_DIR, "broccoli.png")
-        ) else "brocoli.png",
-        (48, 48)
-    )
+images = {
+    "bird1": image_data("bird_1.png"),
+    "bird2": image_data("bird_2.png"),
+    "apple": image_data("apple_transparent.png"),
+    "banana": image_data("banana_transparent.png"),
+    "grapes": image_data("grapes_transparent.png"),
+    "broccoli": image_data("broccoli_transparent.png"),
 }
 
+missing = [name for name, data in images.items() if not data]
+if missing:
+    st.error("Missing image assets: " + ", ".join(missing))
+    st.stop()
 
-# ==========================================
-# 9. GAME SETTINGS
-# ==========================================
+st.markdown(
+    """
+    <style>
+      .block-container {max-width: 900px; padding-top: 1.2rem; padding-bottom: 1rem;}
+      [data-testid="stHeader"] {background: transparent;}
+      iframe {border: 0;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+st.title("🐦 Food Bird")
+st.caption("A flying and food-collecting adventure. Click the game or press SPACE to flap.")
 
-BIRD_X = 150
-BIRD_Y = 280
-
-bird_y = BIRD_Y
-bird_velocity = 0
-
-gravity = 0.35
-
-PIPE_WIDTH = 75
-PIPE_GAP = 190
-PIPE_SPEED = 3
-
-FOOD_PIPE_SEPARATION = 35
-FOOD_VERTICAL_MARGIN = 70
-
-# Shield settings
-SHIELD_SIZE = 42
-SHIELD_SPAWN_CHANCE = 0.35
-SHIELD_PIPE_SEPARATION = 110
-
-pipes = []
-foods = []
-shields = []
-
-food_effects = {
-    "apple": -6,
-    "banana": 6,
-    "grapes": -3,
-    "broccoli": 3
+game_html = r"""
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif}
+.wrap{width:100%;display:flex;justify-content:center}
+canvas{width:min(100%,800px);height:auto;display:block;border-radius:14px;outline:none;touch-action:manipulation;box-shadow:0 5px 22px rgba(0,0,0,.18)}
+.hint{text-align:center;color:#526273;font-size:13px;margin:8px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap"><canvas id="game" width="800" height="600" tabindex="0"></canvas></div>
+<div class="hint">SPACE / ↑ / click / tap: flap &nbsp; • &nbsp; ESC or P: pause</div>
+<script>
+const IMAGES = __IMAGES__;
+const W=800,H=600,GROUND=45,PIPE_W=75,PIPE_GAP=190,PIPE_SPEED=3;
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const imgs={};
+for(const [k,src] of Object.entries(IMAGES)){imgs[k]=new Image();imgs[k].src=src;}
+const foodNames=['apple','grapes','banana','broccoli'];
+const effects={apple:-6,grapes:-3,banana:6,broccoli:3};
+let birdY=280,vel=0,score=0,best=Number(localStorage.getItem('foodBirdBest')||0);
+let pipes=[],foods=[],shields=[],started=false,paused=false,over=false,shield=false;
+let frame=0,spawn=0,bg=0,screen='intro',last=0;
+const birdX=150,gravity=.35;
+function rand(a,b){return Math.floor(Math.random()*(b-a+1))+a}
+function reset(){birdY=280;vel=0;score=0;pipes=[];foods=[];shields=[];started=false;paused=false;over=false;shield=false;spawn=0;frame=0;bg=0;screen='intro';makePipe();}
+function makePipe(){
+ const center=rand(210,390),top=center-PIPE_GAP/2,bottom=center+PIPE_GAP/2;
+ pipes.push({x:W,top,bottom,passed:false,shieldBroken:false});
+ makeFood();
+ if(Math.random()<.35)makeShield();
 }
-
-score = 0
-high_score = 0
-
-spawn_timer = 0
-animation_timer = 0
-background_scroll = 0
-
-started = False
-game_over = False
-paused = False
-
-# Player can carry one shield at a time
-shield_active = False
-
-
-# ==========================================
-# 10. DRAW SKY
-# ==========================================
-
-def draw_sky():
-
-    for y in range(HEIGHT):
-
-        ratio = y / HEIGHT
-
-        r = int(
-            SKY_TOP[0] +
-            (SKY_BOTTOM[0] - SKY_TOP[0]) * ratio
-        )
-
-        g = int(
-            SKY_TOP[1] +
-            (SKY_BOTTOM[1] - SKY_TOP[1]) * ratio
-        )
-
-        b = int(
-            SKY_TOP[2] +
-            (SKY_BOTTOM[2] - SKY_TOP[2]) * ratio
-        )
-
-        pygame.draw.line(
-            screen,
-            (r, g, b),
-            (0, y),
-            (WIDTH, y)
-        )
-
-
-# ==========================================
-# 11. DRAW CLOUDS
-# ==========================================
-
-def draw_cloud(x, y, scale=1):
-
-    pygame.draw.circle(
-        screen, WHITE,
-        (int(x), int(y)),
-        int(20 * scale)
-    )
-
-    pygame.draw.circle(
-        screen, WHITE,
-        (int(x + 25 * scale), int(y - 8 * scale)),
-        int(25 * scale)
-    )
-
-    pygame.draw.circle(
-        screen, WHITE,
-        (int(x + 55 * scale), int(y)),
-        int(20 * scale)
-    )
-
-    pygame.draw.rect(
-        screen, WHITE,
-        (
-            int(x - 5 * scale),
-            int(y),
-            int(65 * scale),
-            int(15 * scale)
-        )
-    )
-
-
-def draw_clouds():
-
-    for i in range(5):
-
-        x = (
-            i * 210 - background_scroll * 0.35
-        ) % (WIDTH + 150)
-
-        y = 75 + (i % 3) * 65
-
-        draw_cloud(x, y, 0.8)
-
-
-# ==========================================
-# 12. DRAW MOUNTAINS
-# ==========================================
-
-def draw_mountains():
-
-    pygame.draw.polygon(
-        screen,
-        (125, 185, 205),
-        [
-            (0, 380),
-            (130, 220),
-            (260, 380),
-            (390, 245),
-            (560, 390),
-            (700, 250),
-            (850, 390),
-            (850, 600),
-            (0, 600)
-        ]
-    )
-
-    pygame.draw.polygon(
-        screen,
-        (230, 245, 245),
-        [
-            (130, 220),
-            (100, 258),
-            (135, 250),
-            (155, 260)
-        ]
-    )
-
-
-# ==========================================
-# 13. DRAW HILLS
-# ==========================================
-
-def draw_hills():
-
-    pygame.draw.ellipse(
-        screen,
-        (100, 185, 105),
-        (-120, 340, 600, 300)
-    )
-
-    pygame.draw.ellipse(
-        screen,
-        (75, 165, 85),
-        (300, 355, 650, 300)
-    )
-
-    pygame.draw.ellipse(
-        screen,
-        (135, 205, 100),
-        (-180, 420, 650, 250)
-    )
-
-
-# ==========================================
-# 14. DRAW GROUND
-# ==========================================
-
-def draw_ground():
-
-    pygame.draw.rect(
-        screen,
-        (90, 190, 70),
-        (0, HEIGHT - 45, WIDTH, 45)
-    )
-
-    pygame.draw.rect(
-        screen,
-        (145, 100, 55),
-        (0, HEIGHT - 15, WIDTH, 15)
-    )
-
-    for i in range(35):
-
-        x = (
-            i * 27 - background_scroll * 2
-        ) % WIDTH
-
-        pygame.draw.line(
-            screen,
-            (45, 140, 50),
-            (int(x), HEIGHT - 45),
-            (int(x - 4), HEIGHT - 53),
-            2
-        )
-
-
-# ==========================================
-# 15. DRAW BACKGROUND
-# ==========================================
-
-def draw_background():
-
-    draw_sky()
-    draw_clouds()
-    draw_mountains()
-    draw_hills()
-    draw_ground()
-
-
-# ==========================================
-# 16. DRAW PIPES
-# ==========================================
-
-def draw_single_pipe(x, y, width, height, is_top):
-
-    if height <= 0:
-        return
-
-    pygame.draw.rect(
-        screen,
-        (35, 145, 55),
-        (x, y, width, height)
-    )
-
-    pygame.draw.rect(
-        screen,
-        (20, 95, 40),
-        (x + width - 12, y, 12, height)
-    )
-
-    pygame.draw.rect(
-        screen,
-        (100, 215, 95),
-        (x + 9, y, 8, height)
-    )
-
-    pygame.draw.line(
-        screen,
-        (145, 235, 125),
-        (x + 22, y),
-        (x + 22, y + height),
-        2
-    )
-
-    for detail_y in range(
-        int(y + 35),
-        int(y + height),
-        65
-    ):
-
-        pygame.draw.line(
-            screen,
-            (45, 125, 50),
-            (x + 25, detail_y),
-            (x + width - 17, detail_y),
-            2
-        )
-
-    if is_top:
-        cap_y = y + height - 20
-    else:
-        cap_y = y
-
-    pygame.draw.rect(
-        screen,
-        (25, 115, 45),
-        (x - 7, cap_y, width + 14, 22)
-    )
-
-    pygame.draw.rect(
-        screen,
-        (80, 190, 75),
-        (x - 4, cap_y + 3, width + 8, 5)
-    )
-
-    pygame.draw.line(
-        screen,
-        (15, 75, 30),
-        (x - 6, cap_y + 20),
-        (x + width + 6, cap_y + 20),
-        3
-    )
-
-
-def draw_pipes():
-
-    for pipe in pipes:
-
-        x = int(pipe["x"])
-
-        draw_single_pipe(
-            x, 0,
-            PIPE_WIDTH,
-            pipe["top"],
-            True
-        )
-
-        draw_single_pipe(
-            x,
-            pipe["bottom"],
-            PIPE_WIDTH,
-            HEIGHT - pipe["bottom"] - 45,
-            False
-        )
-
-
-# ==========================================
-# 17. DRAW BIRD
-# ==========================================
-
-def draw_bird():
-
-    global animation_timer
-
-    animation_timer += 1
-
-    frame = (animation_timer // 10) % 2
-
-    sprite = bird_sprites[frame]
-
-    screen.blit(
-        sprite,
-        (BIRD_X, int(bird_y))
-    )
-
-    # Shield glow around bird
-    if shield_active:
-
-        pygame.draw.circle(
-            screen,
-            CYAN,
-            (BIRD_X + 32, int(bird_y) + 32),
-            39,
-            3
-        )
-
-        pygame.draw.circle(
-            screen,
-            WHITE,
-            (BIRD_X + 32, int(bird_y) + 32),
-            35,
-            1
-        )
-
-
-# ==========================================
-# 18. DRAW FOOD
-# ==========================================
-
-def draw_food():
-
-    for food in foods:
-
-        sprite = food_sprites[food["type"]]
-
-        screen.blit(
-            sprite,
-            (int(food["x"]), int(food["y"]))
-        )
-
-
-# ==========================================
-# 19. DRAW SHIELD POWER-UP
-# ==========================================
-
-def draw_shield_icon(x, y, size):
-
-    x = int(x)
-    y = int(y)
-
-    # Shield shape
-    points = [
-        (x + size // 2, y),
-        (x + size - 3, y + 9),
-        (x + size - 7, y + size - 12),
-        (x + size // 2, y + size),
-        (x + 7, y + size - 12),
-        (x + 3, y + 9)
-    ]
-
-    pygame.draw.polygon(
-        screen,
-        (30, 130, 210),
-        points
-    )
-
-    pygame.draw.polygon(
-        screen,
-        CYAN,
-        points,
-        3
-    )
-
-    # Shield symbol
-    pygame.draw.line(
-        screen,
-        WHITE,
-        (x + size // 2, y + 9),
-        (x + size // 2, y + size - 12),
-        3
-    )
-
-    pygame.draw.line(
-        screen,
-        WHITE,
-        (x + 11, y + 16),
-        (x + size - 11, y + 16),
-        3
-    )
-
-
-def draw_shields():
-
-    for shield in shields:
-
-        draw_shield_icon(
-            shield["x"],
-            shield["y"],
-            SHIELD_SIZE
-        )
-
-
-# ==========================================
-# 20. DRAW SCORE AND SHIELD STATUS
-# ==========================================
-
-def draw_score():
-
-    screen.blit(
-        font.render(f"SCORE: {score}", True, BLACK),
-        (22, 22)
-    )
-
-    screen.blit(
-        font.render(f"BEST: {high_score}", True, BLACK),
-        (22, 57)
-    )
-
-    screen.blit(
-        font.render(f"SCORE: {score}", True, WHITE),
-        (20, 20)
-    )
-
-    screen.blit(
-        font.render(f"BEST: {high_score}", True, WHITE),
-        (20, 55)
-    )
-
-    # Shield indicator
-    if shield_active:
-
-        draw_shield_icon(20, 95, 32)
-
-        shield_text = small_font.render(
-            "SHIELD ACTIVE",
-            True,
-            WHITE
-        )
-
-        screen.blit(
-            shield_text,
-            (60, 102)
-        )
-
-
-# ==========================================
-# 21. CREATE PIPE
-# ==========================================
-
-def create_pipe():
-
-    gap_y = random.randint(210, 390)
-
-    pipe_top = gap_y - PIPE_GAP // 2
-    pipe_bottom = gap_y + PIPE_GAP // 2
-
-    pipes.append({
-
-        "x": WIDTH,
-        "top": pipe_top,
-        "bottom": pipe_bottom,
-        "passed": False,
-        "shield_broken": False
-    })
-
-    create_food()
-
-    # Random shield spawn
-    if random.random() < SHIELD_SPAWN_CHANCE:
-
-        create_shield()
-
-
-# ==========================================
-# 22. CREATE FOOD
-# ==========================================
-
-def create_food():
-
-    food_type = random.choice(
-        list(food_sprites.keys())
-    )
-
-    sprite = food_sprites[food_type]
-
-    food_height = sprite.get_height()
-
-    min_y = FOOD_VERTICAL_MARGIN
-
-    max_y = (
-        HEIGHT - 45
-        - food_height
-        - FOOD_VERTICAL_MARGIN
-    )
-
-    food_y = random.randint(min_y, max_y)
-
-    food_x = (
-        WIDTH
-        + PIPE_WIDTH
-        + FOOD_PIPE_SEPARATION
-    )
-
-    foods.append({
-
-        "x": food_x,
-        "y": food_y,
-        "type": food_type
-    })
-
-
-# ==========================================
-# 23. CREATE SHIELD
-# ==========================================
-
-def create_shield():
-
-    shield_y = random.randint(
-        FOOD_VERTICAL_MARGIN,
-        HEIGHT - 45 - SHIELD_SIZE - FOOD_VERTICAL_MARGIN
-    )
-
-    # Shield appears after the food position
-    shield_x = (
-        WIDTH
-        + PIPE_WIDTH
-        + SHIELD_PIPE_SEPARATION
-    )
-
-    shields.append({
-
-        "x": shield_x,
-        "y": shield_y
-    })
-
-
-# ==========================================
-# 24. INSTRUCTIONS SCREEN
-# ==========================================
-
-def draw_instructions():
-
-    panel_width = 740
-    panel_height = 570
-
-    panel_x = (WIDTH - panel_width) // 2
-    panel_y = 15
-
-    panel = pygame.Surface(
-        (panel_width, panel_height),
-        pygame.SRCALPHA
-    )
-
-    panel.fill((10, 25, 40, 230))
-
-    screen.blit(panel, (panel_x, panel_y))
-
-    pygame.draw.rect(
-        screen,
-        (130, 200, 220),
-        (panel_x, panel_y, panel_width, panel_height),
-        2,
-        border_radius=20
-    )
-
-    title = title_font.render(
-        "FOOD BIRD",
-        True,
-        (255, 225, 90)
-    )
-
-    screen.blit(
-        title,
-        (WIDTH // 2 - title.get_width() // 2, 45)
-    )
-
-    subtitle = subtitle_font.render(
-        "A Flying and Food Collecting Adventure!",
-        True,
-        (220, 235, 245)
-    )
-
-    screen.blit(
-        subtitle,
-        (WIDTH // 2 - subtitle.get_width() // 2, 105)
-    )
-
-    pygame.draw.line(
-        screen,
-        (100, 145, 165),
-        (100, 145),
-        (700, 145),
-        2
-    )
-
-    heading = heading_font.render(
-        "HOW TO PLAY",
-        True,
-        (255, 220, 90)
-    )
-
-    screen.blit(heading, (125, 165))
-
-    gameplay_instructions = [
-        "SPACE  -  Fly upward",
-        "ESC    -  Pause the game",
-        "Avoid the green pipes!",
-        "Collect food to change your movement.",
-        "Collect a shield to survive one pipe collision."
-    ]
-
-    y = 205
-
-    for instruction in gameplay_instructions:
-
-        text = instruction_font.render(
-            instruction,
-            True,
-            WHITE
-        )
-
-        screen.blit(text, (130, y))
-
-        y += 30
-
-    pygame.draw.line(
-        screen,
-        (100, 145, 165),
-        (100, 360),
-        (700, 360),
-        2
-    )
-
-    food_heading = heading_font.render(
-        "FOOD EFFECTS",
-        True,
-        (255, 220, 90)
-    )
-
-    screen.blit(food_heading, (125, 375))
-
-    food_instructions = [
-
-        ("APPLE", "Strong upward boost", (255, 100, 100)),
-
-        ("GRAPES", "Small upward boost", (205, 130, 255)),
-
-        ("BANANA", "Strong downward boost", (255, 220, 80)),
-
-        ("BROCCOLI", "Small downward boost", (120, 230, 120))
-    ]
-
-    y = 410
-
-    for food_name, effect, color in food_instructions:
-
-        name_text = instruction_font.render(
-            food_name,
-            True,
-            color
-        )
-
-        effect_text = instruction_font.render(
-            "- " + effect,
-            True,
-            WHITE
-        )
-
-        screen.blit(name_text, (135, y))
-        screen.blit(effect_text, (275, y))
-
-        y += 25
-
-    button = pygame.Rect(
-        WIDTH // 2 - 125,
-        545,
-        250,
-        42
-    )
-
-    pygame.draw.rect(
-        screen,
-        (65, 175, 85),
-        button,
-        border_radius=12
-    )
-
-    pygame.draw.rect(
-        screen,
-        (160, 240, 145),
-        button,
-        2,
-        border_radius=12
-    )
-
-    button_text = button_font.render(
-        "PRESS SPACE TO PLAY",
-        True,
-        WHITE
-    )
-
-    screen.blit(
-        button_text,
-        (
-            button.centerx - button_text.get_width() // 2,
-            button.centery - button_text.get_height() // 2
-        )
-    )
-
-
-# ==========================================
-# 25. PAUSE MENU
-# ==========================================
-
-def draw_pause_menu():
-
-    overlay = pygame.Surface(
-        (WIDTH, HEIGHT),
-        pygame.SRCALPHA
-    )
-
-    overlay.fill((5, 15, 30, 210))
-
-    screen.blit(overlay, (0, 0))
-
-    panel = pygame.Rect(
-        180, 100, 440, 400
-    )
-
-    pygame.draw.rect(
-        screen,
-        (20, 40, 60),
-        panel,
-        border_radius=20
-    )
-
-    pygame.draw.rect(
-        screen,
-        CYAN,
-        panel,
-        3,
-        border_radius=20
-    )
-
-    title = title_font.render(
-        "PAUSED",
-        True,
-        GOLD
-    )
-
-    screen.blit(
-        title,
-        (
-            WIDTH // 2 - title.get_width() // 2,
-            145
-        )
-    )
-
-    score_text = font.render(
-        f"YOUR SCORE: {score}",
-        True,
-        WHITE
-    )
-
-    screen.blit(
-        score_text,
-        (
-            WIDTH // 2 - score_text.get_width() // 2,
-            230
-        )
-    )
-
-    options = [
-        ("P", "RESUME GAME"),
-        ("R", "RESTART GAME"),
-        ("Q", "QUIT GAME")
-    ]
-
-    y = 300
-
-    for key, label in options:
-
-        option = button_font.render(
-            f"[ {key} ]   {label}",
-            True,
-            WHITE
-        )
-
-        screen.blit(
-            option,
-            (
-                WIDTH // 2 - option.get_width() // 2,
-                y
-            )
-        )
-
-        y += 45
-
-    hint = small_font.render(
-        "Press ESC to resume",
-        True,
-        CYAN
-    )
-
-    screen.blit(
-        hint,
-        (
-            WIDTH // 2 - hint.get_width() // 2,
-            455
-        )
-    )
-
-
-# ==========================================
-# 26. GAME OVER SCREEN
-# ==========================================
-
-def draw_game_over():
-
-    overlay = pygame.Surface(
-        (WIDTH, HEIGHT),
-        pygame.SRCALPHA
-    )
-
-    overlay.fill((10, 20, 30, 190))
-
-    screen.blit(overlay, (0, 0))
-
-    title = title_font.render(
-        "GAME OVER!",
-        True,
-        (255, 100, 90)
-    )
-
-    final_score = heading_font.render(
-        f"YOUR SCORE: {score}",
-        True,
-        WHITE
-    )
-
-    best_score = font.render(
-        f"BEST SCORE: {high_score}",
-        True,
-        GOLD
-    )
-
-    restart = font.render(
-        "PRESS R TO RESTART",
-        True,
-        WHITE
-    )
-
-    screen.blit(
-        title,
-        (
-            WIDTH // 2 - title.get_width() // 2,
-            190
-        )
-    )
-
-    screen.blit(
-        final_score,
-        (
-            WIDTH // 2 - final_score.get_width() // 2,
-            275
-        )
-    )
-
-    screen.blit(
-        best_score,
-        (
-            WIDTH // 2 - best_score.get_width() // 2,
-            320
-        )
-    )
-
-    screen.blit(
-        restart,
-        (
-            WIDTH // 2 - restart.get_width() // 2,
-            385
-        )
-    )
-
-
-# ==========================================
-# 27. RESET GAME
-# ==========================================
-
-def reset_game():
-
-    global bird_y
-    global bird_velocity
-    global pipes
-    global foods
-    global shields
-    global score
-    global spawn_timer
-    global animation_timer
-    global game_over
-    global started
-    global paused
-    global background_scroll
-    global shield_active
-
-    bird_y = BIRD_Y
-    bird_velocity = 0
-
-    pipes = []
-    foods = []
-    shields = []
-
-    score = 0
-
-    spawn_timer = 0
-    animation_timer = 0
-    background_scroll = 0
-
-    game_over = False
-    started = False
-    paused = False
-
-    shield_active = False
-
-
-# ==========================================
-# 28. CREATE FIRST PIPE
-# ==========================================
-
-create_pipe()
-
-
-# ==========================================
-# 29. MAIN GAME LOOP
-# ==========================================
-
-running = True
-
-while running:
-
-    clock.tick(FPS)
-
-    # --------------------------------------
-    # HANDLE EVENTS
-    # --------------------------------------
-
-    for event in pygame.event.get():
-
-        if event.type == pygame.QUIT:
-
-            running = False
-
-        if event.type == pygame.KEYDOWN:
-
-            # PAUSE / RESUME
-            if event.key == pygame.K_ESCAPE:
-
-                if started and not game_over:
-
-                    paused = not paused
-
-            # PAUSE MENU CONTROLS
-            if paused:
-
-                if event.key == pygame.K_p:
-
-                    paused = False
-
-                elif event.key == pygame.K_r:
-
-                    reset_game()
-                    create_pipe()
-
-                elif event.key == pygame.K_q:
-
-                    running = False
-
-            # GAMEPLAY CONTROLS
-            elif not paused:
-
-                if event.key == pygame.K_SPACE:
-
-                    if not game_over:
-
-                        started = True
-                        bird_velocity = -4.5
-
-                if event.key == pygame.K_r and game_over:
-
-                    reset_game()
-                    create_pipe()
-
-    if not running:
-        break
-
-    # ======================================
-    # UPDATE GAME
-    # ======================================
-
-    if started and not game_over and not paused:
-
-        # GRAVITY
-
-        bird_velocity += gravity
-        bird_y += bird_velocity
-
-        # BACKGROUND
-
-        background_scroll += 1
-
-        # BIRD COLLISION AREA
-
-        bird_rect = bird_sprites[0].get_rect(
-            topleft=(BIRD_X, int(bird_y))
-        )
-
-        bird_rect.inflate_ip(-10, -10)
-
-        # ----------------------------------
-        # SPAWN PIPES
-        # ----------------------------------
-
-        spawn_timer += 1
-
-        if spawn_timer > 110:
-
-            create_pipe()
-            spawn_timer = 0
-
-        # ----------------------------------
-        # MOVE PIPES
-        # ----------------------------------
-
-        for pipe in pipes:
-
-            pipe["x"] -= PIPE_SPEED
-
-            top_rect = pygame.Rect(
-                pipe["x"],
-                0,
-                PIPE_WIDTH,
-                pipe["top"]
-            )
-
-            bottom_rect = pygame.Rect(
-                pipe["x"],
-                pipe["bottom"],
-                PIPE_WIDTH,
-                HEIGHT - pipe["bottom"]
-            )
-
-            collision = (
-                bird_rect.colliderect(top_rect)
-                or bird_rect.colliderect(bottom_rect)
-            )
-
-            if collision and not pipe["shield_broken"]:
-
-                if shield_active:
-
-                    # Consume shield to survive this pipe pair
-                    shield_active = False
-
-                    pipe["shield_broken"] = True
-
-                else:
-
-                    game_over = True
-
-            # SCORE
-
-            if (
-                not pipe["passed"]
-                and pipe["x"] + PIPE_WIDTH < BIRD_X
-            ):
-
-                score += 1
-                pipe["passed"] = True
-
-        # REMOVE OLD PIPES
-
-        pipes = [
-            pipe for pipe in pipes
-            if pipe["x"] > -PIPE_WIDTH - 20
-        ]
-
-        # ----------------------------------
-        # MOVE AND COLLECT FOOD
-        # ----------------------------------
-
-        for food in foods[:]:
-
-            food["x"] -= PIPE_SPEED
-
-            sprite = food_sprites[food["type"]]
-
-            food_rect = sprite.get_rect(
-                topleft=(
-                    int(food["x"]),
-                    int(food["y"])
-                )
-            )
-
-            if bird_rect.colliderect(food_rect):
-
-                bird_velocity = food_effects[food["type"]]
-
-                score += 2
-
-                foods.remove(food)
-
-        foods = [
-            food for food in foods
-            if food["x"] > -60
-        ]
-
-        # ----------------------------------
-        # MOVE AND COLLECT SHIELD
-        # ----------------------------------
-
-        for shield in shields[:]:
-
-            shield["x"] -= PIPE_SPEED
-
-            shield_rect = pygame.Rect(
-                int(shield["x"]),
-                int(shield["y"]),
-                SHIELD_SIZE,
-                SHIELD_SIZE
-            )
-
-            if bird_rect.colliderect(shield_rect):
-
-                # Collect shield
-                shield_active = True
-
-                # Small bonus for collecting shield
-                score += 3
-
-                shields.remove(shield)
-
-        shields = [
-            shield for shield in shields
-            if shield["x"] > -SHIELD_SIZE
-        ]
-
-        # ----------------------------------
-        # CHECK SCREEN BOUNDARIES
-        # ----------------------------------
-
-        bird_height = bird_sprites[0].get_height()
-
-        if (
-            bird_y < 0
-            or bird_y + bird_height > HEIGHT - 45
-        ):
-
-            game_over = True
-
-        # HIGH SCORE
-
-        high_score = max(high_score, score)
-
-    # ======================================
-    # DRAW GAME
-    # ======================================
-
-    draw_background()
-
-    draw_pipes()
-
-    draw_food()
-
-    draw_shields()
-
-    draw_bird()
-
-    draw_score()
-
-    # --------------------------------------
-    # INSTRUCTIONS
-    # --------------------------------------
-
-    if not started and not game_over:
-
-        draw_instructions()
-
-    # --------------------------------------
-    # PAUSE MENU
-    # --------------------------------------
-
-    if paused:
-
-        draw_pause_menu()
-
-    # --------------------------------------
-    # GAME OVER
-    # --------------------------------------
-
-    if game_over:
-
-        draw_game_over()
-
-    pygame.display.flip()
-
-
-# ==========================================
-# 30. CLOSE GAME
-# ==========================================
-
-pygame.quit()
-sys.exit()
+// Food is spawned beyond the pipe pair, not in the pipe gap.
+// Its vertical position is independent, so the player can choose to collect or avoid it.
+function makeFood(){
+ const type=foodNames[rand(0,foodNames.length-1)];
+ foods.push({x:W+PIPE_W+70,y:rand(75,470),type});
+}
+function makeShield(){shields.push({x:W+PIPE_W+150,y:rand(75,470)});}
+function flap(){if(screen==='intro'){started=true;screen='playing';}if(screen==='playing'&&!paused&&!over)vel=-4.5;}
+function togglePause(){if(screen==='playing'&&!over)paused=!paused;}
+function rounded(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}}
+function background(){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#41a5eb');g.addColorStop(1,'#afe1fa');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ for(let i=0;i<5;i++){let x=(i*210-bg*.35)%(W+150);let y=75+(i%3)*65;ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.arc(x+25,y-8,25,0,Math.PI*2);ctx.arc(x+55,y,20,0,Math.PI*2);ctx.fill();ctx.fillRect(x-5,y,65,15);}
+ ctx.fillStyle='#7db9cd';ctx.beginPath();ctx.moveTo(0,380);ctx.lineTo(130,220);ctx.lineTo(260,380);ctx.lineTo(390,245);ctx.lineTo(560,390);ctx.lineTo(700,250);ctx.lineTo(850,390);ctx.lineTo(850,600);ctx.lineTo(0,600);ctx.fill();
+ ctx.fillStyle='#64b969';ctx.beginPath();ctx.ellipse(180,490,330,150,0,0,Math.PI*2);ctx.ellipse(620,500,350,150,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#5abe46';ctx.fillRect(0,H-GROUND,W,GROUND);ctx.fillStyle='#916437';ctx.fillRect(0,H-15,W,15);
+ for(let i=0;i<35;i++){let x=(i*27-bg*2)%W;ctx.strokeStyle='#2d8c32';ctx.beginPath();ctx.moveTo(x,H-GROUND);ctx.lineTo(x-4,H-GROUND-8);ctx.stroke();}
+}
+function pipePart(x,y,w,h,top){
+ if(h<=0)return;
+ ctx.fillStyle='#23913a';ctx.fillRect(x,y,w,h);ctx.fillStyle='#145f28';ctx.fillRect(x+w-12,y,12,h);ctx.fillStyle='#64d75f';ctx.fillRect(x+9,y,8,h);
+ ctx.strokeStyle='#2d7d32';for(let yy=y+35;yy<y+h;yy+=65){ctx.beginPath();ctx.moveTo(x+25,yy);ctx.lineTo(x+w-17,yy);ctx.stroke();}
+ let cy=top?y+h-20:y;ctx.fillStyle='#19732d';ctx.fillRect(x-7,cy,w+14,22);ctx.fillStyle='#50be4b';ctx.fillRect(x-4,cy+3,w+8,5);
+}
+function drawPipes(){for(const p of pipes){pipePart(p.x,0,PIPE_W,p.top,true);pipePart(p.x,p.bottom,PIPE_W,H-p.bottom-GROUND,false);}}
+function drawSprite(key,x,y,w,h){let im=imgs[key];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x,y,w,h);}
+function drawShield(x,y,size){ctx.beginPath();ctx.moveTo(x+size/2,y);ctx.lineTo(x+size-3,y+9);ctx.lineTo(x+size-7,y+size-12);ctx.lineTo(x+size/2,y+size);ctx.lineTo(x+7,y+size-12);ctx.lineTo(x+3,y+9);ctx.closePath();ctx.fillStyle='#1e82d2';ctx.fill();ctx.strokeStyle='#5adcff';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+size/2,y+9);ctx.lineTo(x+size/2,y+size-12);ctx.moveTo(x+11,y+16);ctx.lineTo(x+size-11,y+16);ctx.stroke();}
+function drawItems(){for(const f of foods)drawSprite(f.type,f.x,f.y,48,48);for(const s of shields)drawShield(s.x,s.y,42);}
+function drawBird(){drawSprite(Math.floor(frame/10)%2?'bird2':'bird1',birdX,birdY,64,64);if(shield){ctx.beginPath();ctx.arc(birdX+32,birdY+32,39,0,Math.PI*2);ctx.strokeStyle='#5adcff';ctx.lineWidth=3;ctx.stroke();}}
+function text(t,x,y,size=22,color='#fff',align='left',weight='bold'){ctx.font=`${weight} ${size}px Arial`;ctx.textAlign=align;ctx.fillStyle=color;ctx.fillText(t,x,y);}
+function hud(){text('SCORE: '+score,22,34,22,'#172b3b');text('BEST: '+best,22,66,22,'#172b3b');if(shield){drawShield(20,82,32);text('SHIELD ACTIVE',60,106,16,'white');}}
+function button(label,x,y,w,h,color){rounded(x,y,w,h,12,color,'rgba(255,255,255,.8)');text(label,x+w/2,y+h/2+7,18,'white','center');return{x,y,w,h};}
+function panel(){ctx.fillStyle='rgba(8,22,38,.88)';ctx.fillRect(0,0,W,H);rounded(45,20,710,560,20,'rgba(10,25,40,.96)','#82c8dc');text('FOOD BIRD',400,78,46,'#ffe15a','center');text('A Flying and Food Collecting Adventure!',400,112,19,'#e5f0f7','center','normal');ctx.strokeStyle='#648da2';ctx.beginPath();ctx.moveTo(100,140);ctx.lineTo(700,140);ctx.stroke();text('HOW TO PLAY',125,176,24,'#ffdc5a');text('SPACE / UP / CLICK  -  Fly upward',130,215,18);text('ESC / P  -  Pause the game',130,246,18);text('Avoid the green pipes!',130,277,18);text('Collect food to change your movement.',130,308,18);text('Collect a shield to survive one pipe collision.',130,339,18);ctx.beginPath();ctx.moveTo(100,365);ctx.lineTo(700,365);ctx.stroke();text('FOOD EFFECTS',125,400,24,'#ffdc5a');const rows=[['APPLE','Strong upward boost','#ff7777'],['GRAPES','Small upward boost','#d19aff'],['BANANA','Strong downward boost','#ffe45e'],['BROCCOLI','Small downward boost','#9be78c']];rows.forEach((r,i)=>{text(r[0],135,435+i*27,17,r[2]);text('- '+r[1],275,435+i*27,17);});button('CLICK OR PRESS SPACE TO PLAY',210,535,380,40,'#41a95a');}
+function overlay(title,subtitle,buttons){ctx.fillStyle='rgba(5,15,30,.78)';ctx.fillRect(0,0,W,H);rounded(180,115,440,370,20,'#142c42','#5adcff');text(title,400,185,42,'#ffd75a','center');text(subtitle,400,245,22,'white','center','normal');buttons.forEach((b,i)=>button(b,260,290+i*55,280,42,i===0?'#287eae':'#397e50'));}
+function hit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
+function update(){
+ if(screen!=='playing'||paused||over)return;
+ vel+=gravity;birdY+=vel;bg+=1;frame++;spawn++;
+ const bird={x:birdX+5,y:birdY+5,w:54,h:54};
+ if(spawn>110){makePipe();spawn=0;}
+ for(const p of pipes){
+  p.x-=PIPE_SPEED;
+  const top={x:p.x,y:0,w:PIPE_W,h:p.top},bottom={x:p.x,y:p.bottom,w:PIPE_W,h:H-p.bottom};
+  if((hit(bird,top)||hit(bird,bottom))&&!p.shieldBroken){
+   if(shield){shield=false;p.shieldBroken=true;}else over=true;
+  }
+  if(!p.passed&&p.x+PIPE_W<birdX){score++;p.passed=true;}
+ }
+ pipes=pipes.filter(p=>p.x>-PIPE_W-20);
+ for(const f of foods){f.x-=PIPE_SPEED;if(hit(bird,{x:f.x+7,y:f.y+7,w:34,h:34})){vel=effects[f.type];score+=2;f.collected=true;}}
+ foods=foods.filter(f=>f.x>-60&&!f.collected);
+ for(const s of shields){s.x-=PIPE_SPEED;if(hit(bird,{x:s.x,y:s.y,w:42,h:42})){shield=true;score+=3;s.collected=true;}}
+ shields=shields.filter(s=>s.x>-50&&!s.collected);
+ if(birdY<0||birdY+64>H-GROUND)over=true;
+ if(score>best){best=score;localStorage.setItem('foodBirdBest',String(best));}
+}
+function render(){
+ background();drawPipes();drawItems();drawBird();hud();
+ if(screen==='intro')panel();
+ if(paused)overlay('PAUSED','YOUR SCORE: '+score,['RESUME GAME','RESTART GAME','QUIT TO INTRO']);
+ if(over)overlay('GAME OVER!','YOUR SCORE: '+score,['PLAY AGAIN','BACK TO INTRO']);
+}
+function loop(t){update();render();requestAnimationFrame(loop);}
+function canvasPoint(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+canvas.addEventListener('pointerdown',e=>{
+ canvas.focus();const p=canvasPoint(e);
+ if(screen==='intro'){flap();return;}
+ if(paused){
+  if(p.y>=290&&p.y<345){paused=false;}
+  else if(p.y>=345&&p.y<400){reset();screen='playing';}
+  else if(p.y>=400&&p.y<455){reset();}
+  return;
+ }
+ if(over){if(p.y>=290&&p.y<345){reset();screen='playing';}else if(p.y>=345&&p.y<400){reset();}return;}
+ flap();
+});
+window.addEventListener('keydown',e=>{
+ if(['Space','ArrowUp','Escape'].includes(e.code))e.preventDefault();
+ if(e.code==='Space'||e.code==='ArrowUp'){if(!e.repeat)flap();}
+ if(e.code==='Escape'||e.code==='KeyP'){togglePause();}
+ if(e.code==='KeyR'&&(paused||over)){reset();screen='playing';}
+});
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+"""
+game_html = game_html.replace("__IMAGES__", json.dumps(images))
+components.html(game_html, height=665, scrolling=False)
+st.caption("Best score is saved in this browser. For keyboard controls, click the game area once if the keys do not respond.")
